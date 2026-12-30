@@ -1,0 +1,27 @@
+# Ambienti virtuali Python (Mac e Windows)
+.venv/
+.venv_win/
+venv/
+ENV/
+
+# Bytecode Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Output di compilazione PyInstaller
+build/
+dist/
+
+# Modelli AI ONNX pesanti (>100 MB, scaricati automaticamente da download_models.py)
+models/
+
+# File temporanei e di sistema
+.DS_Store
+Thumbs.db
+*.log
+
+# Output di prova locali
+*_blurred.*
+*_bimbisafe.*
+anteprima_volti/

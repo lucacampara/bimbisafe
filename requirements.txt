@@ -1,0 +1,6 @@
+onnxruntime
+opencv-python
+numpy
+imageio-ffmpeg
+tqdm
+pywebview

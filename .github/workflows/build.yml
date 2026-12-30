@@ -1,0 +1,121 @@
+name: Build BimbiSafe (Windows & macOS)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build Windows (.exe Portable ZIP)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Cache ONNX models
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: bimbisafe-onnx-models-v1
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --prefer-binary -r requirements.txt pyinstaller
+
+      - name: Download ONNX models (if not cached)
+        run: python download_models.py
+
+      - name: Build BimbiSafe.exe with PyInstaller
+        run: pyinstaller --noconfirm --clean BimbiSafe.spec
+
+      - name: Create Windows Portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\BimbiSafe" -DestinationPath "dist\BimbiSafe_Windows_Portable.zip" -Force
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BimbiSafe-Windows-Portable
+          path: dist/BimbiSafe_Windows_Portable.zip
+
+  build-macos:
+    name: Build macOS (.app DMG & ZIP)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Cache ONNX models
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: bimbisafe-onnx-models-v1
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --prefer-binary -r requirements.txt pyinstaller
+
+      - name: Download ONNX models (if not cached)
+        run: python download_models.py
+
+      - name: Build BimbiSafe.app, DMG, and ZIP
+        run: |
+          pyinstaller --noconfirm --clean BimbiSafe.spec
+          rm -rf dist/BimbiSafe
+          codesign --force --deep --sign - dist/BimbiSafe.app
+          ditto -c -k --sequesterRsrc --keepParent dist/BimbiSafe.app dist/BimbiSafe_Mac_Portable.zip
+          DMG_STAGE="$(mktemp -d)"
+          cp -R dist/BimbiSafe.app "${DMG_STAGE}/BimbiSafe.app"
+          ln -s /Applications "${DMG_STAGE}/Applications"
+          hdiutil create -volname "BimbiSafe" -srcfolder "${DMG_STAGE}" -ov -format UDZO dist/BimbiSafe_Mac.dmg
+          rm -rf "${DMG_STAGE}"
+
+      - name: Upload macOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BimbiSafe-macOS-AppleSilicon
+          path: |
+            dist/BimbiSafe_Mac.dmg
+            dist/BimbiSafe_Mac_Portable.zip
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release_assets/BimbiSafe_Windows_Portable.zip
+            release_assets/BimbiSafe_Mac.dmg
+            release_assets/BimbiSafe_Mac_Portable.zip
+          generate_release_notes: true
